@@ -39,6 +39,10 @@ from fastapi.staticfiles import StaticFiles
 
 DAILY_DIR = os.environ.get("DAILY_DIR", "/daily")
 RECORD_DIR = os.environ.get("RECORD_DIR", "/rec")
+# What centinela saw, if it is running: EVENTS_DIR/<cam>/<day>.json plus a
+# snapshot per event under EVENTS_DIR/<cam>/<day>/. Mounted read-only like
+# everything else here -- this app is still only a reader.
+EVENTS_DIR = os.environ.get("EVENTS_DIR", "/events")
 TZ = timezone(timedelta(hours=int(os.environ.get("TZ_OFFSET_HOURS", "-3"))))
 # base URL for mediamtx's built-in WHEP player page, one per camera at
 # <MEDIAMTX_URL>/<camera>/ -- must be reachable from the viewer's browser,
@@ -48,6 +52,8 @@ MEDIAMTX_URL = os.environ.get("MEDIAMTX_URL", "")
 DAY_RE = re.compile(r"^(\d{8})\.mp4$")
 SEG_RE = re.compile(r"^(\d{8})-(\d{6})\.mp4$")
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
+DAYNUM_RE = re.compile(r"^\d{8}$")
+SNAP_RE = re.compile(r"^\d{6}-[a-z_]+-\d+\.jpg$")
 CHUNK = 1024 * 1024
 # Sanity bound on a segment, used to reject nonsense when a duration is
 # derived by subtracting two epochs. aidot-webrtc cuts at SEGMENT_SECONDS
@@ -246,7 +252,35 @@ def cameras():
 
 @app.get("/api/config")
 def config():
-    return {"mediamtx_url": MEDIAMTX_URL, "live_enabled": bool(MEDIAMTX_URL)}
+    return {"mediamtx_url": MEDIAMTX_URL, "live_enabled": bool(MEDIAMTX_URL),
+            "events_enabled": os.path.isdir(EVENTS_DIR)}
+
+
+@app.get("/api/cameras/{cam}/events")
+def events(cam: str, day: str):
+    """What centinela detected on that day, oldest first.
+
+    Each event is `{id, label, start, end, conf, count, snap}` with `start`
+    and `end` in seconds of day -- the same `wall` coordinate the timeline
+    breakpoints use, so a mark needs no conversion to land in the right
+    place. `end` is null on an event still in progress.
+
+    Missing file means centinela is not running, or recorded nothing that
+    day; neither is an error worth breaking the timeline over.
+    """
+    _safe_cam(cam)
+    if not DAYNUM_RE.match(day):
+        raise HTTPException(400, "bad day")
+    try:
+        with open(os.path.join(EVENTS_DIR, cam, f"{day}.json")) as fh:
+            evs = json.load(fh)
+    except (OSError, ValueError):
+        evs = []
+    for e in evs:
+        if e.get("snap"):
+            e["snap"] = f"/media/events/{cam}/{e['snap']}"
+    evs.sort(key=lambda e: e["start"])
+    return {"camera": cam, "day": day, "events": evs}
 
 
 @app.get("/api/cameras/{cam}/days")
@@ -399,6 +433,22 @@ def media_rec(cam: str, filename: str, request: Request):
     if not os.path.isfile(path):
         raise HTTPException(404, "not found")
     return _serve_video(path, request)
+
+
+@app.get("/media/events/{cam}/{day}/{filename}")
+def media_event_snap(cam: str, day: str, filename: str):
+    """One event's snapshot. Small and immutable once its event has closed,
+    so it is worth letting the browser keep it -- the ribbon asks for the
+    same handful of thumbnails on every poll."""
+    _safe_cam(cam)
+    if not DAYNUM_RE.match(day) or not SNAP_RE.match(filename):
+        raise HTTPException(400, "bad filename")
+    path = os.path.join(EVENTS_DIR, cam, day, filename)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "not found")
+    with open(path, "rb") as fh:
+        return Response(fh.read(), media_type="image/jpeg",
+                        headers={"Cache-Control": "public, max-age=3600"})
 
 
 app.mount("/", StaticFiles(directory="static", html=True), name="static")
