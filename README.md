@@ -77,6 +77,28 @@ EVENTS_DIR/<camera>/<YYYYMMDD>.json   detections, if CENTINELA is running
 EVENTS_DIR/<camera>/<YYYYMMDD>/*.jpg  one snapshot per detection
 ```
 
+## Recordings from mediamtx
+
+With `record: yes` in mediamtx (see aidot-camera-webrtc's
+`mediamtx/mediamtx.yml`), the recordings are mediamtx's own and VIGILANTE
+reads them through its playback server:
+
+| Variable | Meaning |
+|---|---|
+| `PLAYBACK_URL` | mediamtx's playback server, as reachable from this container (`http://host.docker.internal:9996`). Unset: only the old recorder's days. |
+| `MREC_DIR` | mediamtx's recordings, mounted read-only (`/mrec`). Segments are served from here, with Range, so the player can seek. |
+| `MREC_NAME_TZ_OFFSET_HOURS` | the clock mediamtx names its files by; `0` (UTC) unless its container sets `TZ`. |
+
+* The day list and the gaps in it come from `/list`; each mediamtx day plays
+  as a chain of its segments, the same way today always has.
+* Days from before the switch keep playing from the old files until their
+  retention removes them. The day of the switch chains both recorders'
+  segments.
+* Two buttons next to the day picker download the day, or ten minutes from
+  where you are, as one mp4: each recorded stretch comes from `/get` and
+  ffmpeg joins them, video as recorded and audio as AAC.
+* The playback server is not exposed to the LAN: only this app asks it.
+
 ## Usage
 
 ```bash
@@ -95,6 +117,7 @@ in front of it if that ever stops being true.
 | `GET /api/cameras` | camera names |
 | `GET /api/config` | `{mediamtx_url, live_enabled, events_enabled}` for the frontend |
 | `GET /api/cameras/{cam}/days` | one entry per day, newest first, each with its timeline `breaks` |
+| `GET /api/cameras/{cam}/download?day=&start=&duration=` | one mp4 of a day or a stretch of it (mediamtx days) |
 | `GET /api/cameras/{cam}/events?day=` | what CENTINELA detected that day |
 | `GET /media/events/{cam}/{day}/{file}` | one detection's snapshot |
 | `GET /media/daily/{cam}/{file}` | a consolidated day (HTTP Range supported) |

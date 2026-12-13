@@ -14,6 +14,13 @@ services:
       # reachable from the *browser*, not just this container -- point it at
       # whatever hostname/IP mediamtx's :8889 is published on (Tailscale/LAN)
       - MEDIAMTX_URL=http://homelab:8889
+      # mediamtx's playback server (record: yes), asked from this container
+      # only -- it is kept off the LAN and its recordings proxied through here.
+      # Unset: only the old recorder's days are shown.
+      - PLAYBACK_URL=http://host.docker.internal:9996
+      - MREC_DIR=/mrec
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       # read-only: this app never writes into aidot-webrtc's output.
       # Same two paths aidot-webrtc records into -- on the ext4 disk, see the
@@ -23,6 +30,8 @@ services:
       # what centinela detected, drawn on the timeline. Read-only like the
       # rest: unset or unmounted simply means no ribbon.
       - /mnt/data/aidot-events:/events:ro
+      # mediamtx's own segments, served from disk so the player can seek
+      - /mnt/data/mediamtx-rec:/mrec:ro
       # the UI is a single static file: mounting it means a change needs a
       # browser refresh, not an image rebuild
       - ./static:/app/static:ro

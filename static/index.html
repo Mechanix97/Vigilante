@@ -382,6 +382,20 @@
           <option value="16">16×</option>
         </select>
         <select id="day-select"></select>
+        <!-- downloads, stitched by mediamtx's playback server (download_enabled) -->
+        <button id="dl-clip-btn" class="icon-btn" title="Descargar 10 min desde acá"
+                aria-label="Descargar 10 minutos desde la posición actual" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>
+          </svg>
+        </button>
+        <button id="dl-day-btn" class="icon-btn" title="Descargar el día" aria-label="Descargar el día entero" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>
+          </svg>
+        </button>
         <button id="sound-btn" class="icon-btn" title="Activar sonido" aria-label="Activar sonido"></button>
         <button id="fs-btn" class="icon-btn" title="Pantalla completa" aria-label="Pantalla completa">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -412,6 +426,7 @@ const tStart = $("#t-start"), tEnd = $("#t-end");
 const daySelect = $("#day-select"), speedSelect = $("#speed-select");
 const liveBtn = $("#live-btn"), liveBtnLabel = $("#live-btn-label");
 const soundBtn = $("#sound-btn");
+const dlClipBtn = $("#dl-clip-btn"), dlDayBtn = $("#dl-day-btn");
 const playBtn = $("#play-btn"), back10Btn = $("#back10-btn"), fwd10Btn = $("#fwd10-btn");
 let cameras = [], mediamtxUrl = "", currentCam = null;
 let allDays = [], activeDay = null, atLiveEdge = false;
@@ -419,6 +434,7 @@ let video = null, dragging = false, liveClockTimer = null;
 let curSeg = -1, pendingSeek = null, lastEnded = { seg: -1, at: -1 };
 const marks = $("#marks"), markTip = $("#mark-tip"), legend = $("#legend");
 let eventsEnabled = false, dayEvents = [];
+let downloadEnabled = false;
 const eventsCache = {};  // `cam|day` -> events, same reason as daysCache
 const daysCache = {};   // per camera, so reopening a tab draws immediately
 const livePcs = {}, retryTimers = {};
@@ -930,6 +946,33 @@ async function syncEvents() {
   } catch {}
 }
 
+// ---------------- downloads ----------------
+// The server asks mediamtx to stitch the stretch into one mp4 and streams it
+// back as an attachment; navigating to it starts the download in place.
+function download(params) {
+  if (!downloadEnabled || !activeDay || !currentCam) return;
+  if (activeDay.source !== "mediamtx") {
+    // a day from before the switch: its one consolidated file is already the
+    // whole day; a stretch of it is not something the old recorder can cut
+    if (activeDay.url && !params.start) {
+      const a = document.createElement("a");
+      a.href = activeDay.url;
+      a.download = `${currentCam}-${activeDay.date}.mp4`;
+      document.body.appendChild(a); a.click(); a.remove();
+    } else {
+      alert("Este día es anterior a la grabación con mediamtx: solo se puede bajar el día entero.");
+    }
+    return;
+  }
+  const q = new URLSearchParams({ day: activeDay.date, ...params });
+  window.location.href = `/api/cameras/${currentCam}/download?${q}`;
+}
+dlDayBtn.onclick = () => download({});
+dlClipBtn.onclick = () => {
+  const from = Math.max(0, Math.floor(atLiveEdge ? nowWall() - 600 : currentWall()));
+  download({ start: from, duration: 600 });
+};
+
 // ---------------- day select ----------------
 function buildDaySelect() {
   daySelect.innerHTML = "";
@@ -1134,6 +1177,9 @@ async function onSegmentEnded() {
   // however much of the growing segment the browser was handed when it asked
   // for it -- reloading gets the rest. Only once, though: if it ends twice in
   // the same place there is nothing more coming and live is where to be.
+  // a past day that has run out has simply ended: there is no live edge to
+  // go to on it (its segments come from mediamtx, not just today's)
+  if (!activeDay.live) { video.pause(); updatePlayIcon(); return; }
   const pos = video.currentTime;
   const seg = activeDay.segments && activeDay.segments[curSeg];
   const stuck = lastEnded.seg === curSeg && Math.abs(lastEnded.at - pos) < 1;
@@ -1339,6 +1385,8 @@ async function init() {
   cameras = cams;
   mediamtxUrl = cfg.mediamtx_url;
   eventsEnabled = cfg.events_enabled;
+  downloadEnabled = !!cfg.download_enabled;
+  dlClipBtn.hidden = dlDayBtn.hidden = !downloadEnabled;
   marks.hidden = !eventsEnabled;
   buildTabs();
   buildWall();
