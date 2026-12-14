@@ -290,6 +290,31 @@
     margin-top: 12px; text-align: center; font-size: 26px; font-weight: 700; letter-spacing: .03em;
   }
 
+  /* ---------- download menu ---------- */
+  .dl-wrap { position: relative; }
+  .icon-btn.dl-btn {
+    width: auto; padding: 0 12px; gap: 7px; font: inherit; font-weight: 600; font-size: 13px;
+  }
+  .icon-btn.dl-btn svg { width: 18px; height: 18px; }
+  .dl-btn[aria-expanded="true"] { border-color: var(--accent); }
+  /* opens upwards, over the video, so it never runs off the bottom */
+  .dl-menu {
+    position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 20; width: 250px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 5px; box-shadow: 0 10px 30px #0009;
+  }
+  .dl-menu[hidden] { display: none; }
+  .dl-menu button {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%;
+    background: none; border: 0; border-radius: 7px; padding: 9px 11px; color: var(--text);
+    font: inherit; text-align: left; cursor: pointer;
+  }
+  .dl-menu button:hover:not(:disabled), .dl-menu button:focus-visible { background: var(--accent-dim); outline: none; }
+  .dl-menu button:disabled { cursor: default; }
+  .dl-menu button:disabled .dl-title { color: var(--faint); }
+  .dl-title { font-weight: 600; font-size: 14px; }
+  .dl-sub { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
   /* ---------- phone ---------- */
   @media (max-width: 680px) {
     header { padding: 10px 14px; gap: 10px; }
@@ -301,8 +326,8 @@
     .scrub { width: calc(100% - 20px); }
     .scrub { margin-top: 10px; padding: 12px 12px 14px; border-radius: 12px; }
     /* Three rows: the transport; the live button with the speed and day
-       pickers; then the icon buttons (downloads, sound, fullscreen) sharing
-       the width. In one row they are wider than a phone, and a row that does
+       pickers; then the download, sound and fullscreen buttons sharing the
+       width. In one row they are wider than a phone, and a row that does
        not fit widens the whole page. .scrub-controls steps aside so its
        children wrap as items of this row. */
     .scrub-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -313,6 +338,11 @@
     .scrub-top > .live-btn { order: 0; white-space: nowrap; padding: 9px 12px; }
     #day-select { flex: 1 1 auto; min-width: 0; }
     .scrub-controls .icon-btn { flex: 1 1 22%; }
+    .scrub-controls .dl-wrap { flex: 2 1 40%; display: flex; }
+    .scrub-controls .dl-wrap[hidden] { display: none; }
+    .icon-btn.dl-btn { flex: 1 1 auto; font-size: 14px; }
+    .dl-menu { left: 0; right: auto; width: min(280px, calc(100vw - 44px)); }
+    .dl-menu button { padding: 12px; }
     /* fingers, not cursors */
     .transport button { width: 52px; height: 48px; }
     .transport button svg { width: 26px; height: 26px; }
@@ -388,20 +418,28 @@
           <option value="16">16×</option>
         </select>
         <select id="day-select"></select>
-        <!-- downloads, stitched by mediamtx's playback server (download_enabled) -->
-        <button id="dl-clip-btn" class="icon-btn" title="Descargar 10 min desde acá"
-                aria-label="Descargar 10 minutos desde la posición actual" hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-               stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>
-          </svg>
-        </button>
-        <button id="dl-day-btn" class="icon-btn" title="Descargar el día" aria-label="Descargar el día entero" hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"
-               stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>
-          </svg>
-        </button>
+        <!-- downloads, stitched by mediamtx's playback server (download_enabled):
+             one labelled button, a menu with what each choice will download -->
+        <div class="dl-wrap" id="dl-wrap" hidden>
+          <button id="dl-btn" class="icon-btn dl-btn" title="Descargar video"
+                  aria-haspopup="menu" aria-expanded="false" aria-controls="dl-menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>
+            </svg>
+            <span>Descargar</span>
+          </button>
+          <div class="dl-menu" id="dl-menu" role="menu" aria-label="Descargar video" hidden>
+            <button role="menuitem" id="dl-day-item">
+              <span class="dl-title">Día completo</span>
+              <span class="dl-sub" id="dl-day-sub"></span>
+            </button>
+            <button role="menuitem" id="dl-clip-item">
+              <span class="dl-title">10 minutos</span>
+              <span class="dl-sub" id="dl-clip-sub"></span>
+            </button>
+          </div>
+        </div>
         <button id="sound-btn" class="icon-btn" title="Activar sonido" aria-label="Activar sonido"></button>
         <button id="fs-btn" class="icon-btn" title="Pantalla completa" aria-label="Pantalla completa">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -432,7 +470,8 @@ const tStart = $("#t-start"), tEnd = $("#t-end");
 const daySelect = $("#day-select"), speedSelect = $("#speed-select");
 const liveBtn = $("#live-btn"), liveBtnLabel = $("#live-btn-label");
 const soundBtn = $("#sound-btn");
-const dlClipBtn = $("#dl-clip-btn"), dlDayBtn = $("#dl-day-btn");
+const dlWrap = $("#dl-wrap"), dlBtn = $("#dl-btn"), dlMenu = $("#dl-menu");
+const dlDayItem = $("#dl-day-item"), dlClipItem = $("#dl-clip-item");
 const playBtn = $("#play-btn"), back10Btn = $("#back10-btn"), fwd10Btn = $("#fwd10-btn");
 let cameras = [], mediamtxUrl = "", currentCam = null;
 let allDays = [], activeDay = null, atLiveEdge = false;
@@ -959,25 +998,56 @@ function download(params) {
   if (!downloadEnabled || !activeDay || !currentCam) return;
   if (activeDay.source !== "mediamtx") {
     // a day from before the switch: its one consolidated file is already the
-    // whole day; a stretch of it is not something the old recorder can cut
-    if (activeDay.url && !params.start) {
-      const a = document.createElement("a");
-      a.href = activeDay.url;
-      a.download = `${currentCam}-${activeDay.date}.mp4`;
-      document.body.appendChild(a); a.click(); a.remove();
-    } else {
-      alert("Este día es anterior a la grabación con mediamtx: solo se puede bajar el día entero.");
-    }
+    // whole day (the menu offers no stretch of it)
+    if (!activeDay.url) return;
+    const a = document.createElement("a");
+    a.href = activeDay.url;
+    a.download = `${currentCam}-${activeDay.date}.mp4`;
+    document.body.appendChild(a); a.click(); a.remove();
     return;
   }
   const q = new URLSearchParams({ day: activeDay.date, ...params });
   window.location.href = `/api/cameras/${currentCam}/download?${q}`;
 }
-dlDayBtn.onclick = () => download({});
-dlClipBtn.onclick = () => {
-  const from = Math.max(0, Math.floor(atLiveEdge ? nowWall() - 600 : currentWall()));
-  download({ start: from, duration: 600 });
+// the ten minutes up to now when live, otherwise from where playback is
+function clipStart() {
+  return Math.max(0, Math.floor(atLiveEdge ? nowWall() - 600 : currentWall()));
+}
+// the menu says exactly what each choice downloads, filled in when it opens
+function fillDownloadMenu() {
+  const day = activeDay;
+  dlDayItem.disabled = !day || (day.source !== "mediamtx" && !day.url);
+  dlDaySub.textContent = !day ? "" : day.live ? "Hoy, hasta ahora" : fmtDate(day.date);
+  const stretchOk = !!day && day.source === "mediamtx";
+  dlClipItem.disabled = !stretchOk;
+  if (stretchOk) {
+    const from = clipStart();
+    dlClipSub.textContent = atLiveEdge
+      ? `Los últimos 10 min (${fmtHMS(from).slice(0, 5)} a ${fmtHMS(from + 600).slice(0, 5)})`
+      : `Desde acá: ${fmtHMS(from)} a ${fmtHMS(from + 600)}`;
+  } else {
+    dlClipSub.textContent = "Solo en días grabados con el sistema nuevo";
+  }
+}
+function setDownloadMenu(open) {
+  if (open) fillDownloadMenu();
+  dlMenu.hidden = !open;
+  dlBtn.setAttribute("aria-expanded", String(open));
+  if (open) dlMenu.querySelector("button:not(:disabled)")?.focus();
+}
+const dlDaySub = $("#dl-day-sub"), dlClipSub = $("#dl-clip-sub");
+dlBtn.onclick = (e) => { e.stopPropagation(); setDownloadMenu(dlMenu.hidden); };
+dlDayItem.onclick = () => { setDownloadMenu(false); download({}); };
+dlClipItem.onclick = () => {
+  setDownloadMenu(false);
+  download({ start: clipStart(), duration: 600 });
 };
+document.addEventListener("click", (e) => {
+  if (!dlMenu.hidden && !dlWrap.contains(e.target)) setDownloadMenu(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !dlMenu.hidden) { setDownloadMenu(false); dlBtn.focus(); }
+});
 
 // ---------------- day select ----------------
 function buildDaySelect() {
@@ -1404,7 +1474,7 @@ async function init() {
   mediamtxUrl = cfg.mediamtx_url;
   eventsEnabled = cfg.events_enabled;
   downloadEnabled = !!cfg.download_enabled;
-  dlClipBtn.hidden = dlDayBtn.hidden = !downloadEnabled;
+  dlWrap.hidden = !downloadEnabled;
   marks.hidden = !eventsEnabled;
   buildTabs();
   buildWall();
