@@ -1132,7 +1132,7 @@ function currentWall() {
   if (!video || !activeDay) return Number(timeline.value);
   if (activeDay.segments) {
     const seg = activeDay.segments[curSeg];
-    return seg ? seg.wall + video.currentTime : Number(timeline.value);
+    return seg ? seg.wall + video.currentTime - segStart(seg) : Number(timeline.value);
   }
   return videoToWall(activeDay.breaks, video.currentTime);
 }
@@ -1143,9 +1143,15 @@ function setVideoTime(t) {
   else pendingSeek = t;
 }
 
+// A segment may be a piece of a longer file: the part of one that ran past
+// midnight, played on the next day from `start` seconds in; and on its first
+// day it is `clip`ped at midnight. Positions within a segment are measured
+// from its own start, so the file time is that plus `start`.
+function segStart(seg) { return (seg && seg.start) || 0; }
+
 function loadSegment(i, offset) {
   curSeg = i;
-  pendingSeek = offset;
+  pendingSeek = segStart(activeDay.segments[i]) + offset;
   video.src = activeDay.segments[i].url;
   video.load();
   video.play().catch(() => {});
@@ -1157,7 +1163,7 @@ function seekWall(wall) {
     const hit = segmentAt(activeDay, wall);
     if (!hit) return;
     if (hit.i !== curSeg) loadSegment(hit.i, hit.offset);
-    else setVideoTime(hit.offset);
+    else setVideoTime(segStart(activeDay.segments[hit.i]) + hit.offset);
   } else {
     setVideoTime(wallToVideo(activeDay.breaks, wall));
   }
@@ -1184,8 +1190,8 @@ async function onSegmentEnded() {
   const seg = activeDay.segments && activeDay.segments[curSeg];
   const stuck = lastEnded.seg === curSeg && Math.abs(lastEnded.at - pos) < 1;
   lastEnded = { seg: curSeg, at: pos };
-  if (!stuck && seg && nowWall() - (seg.wall + pos) > 30) {
-    loadSegment(curSeg, Math.max(0, pos - 0.5));
+  if (!stuck && seg && nowWall() - (seg.wall + pos - segStart(seg)) > 30) {
+    loadSegment(curSeg, Math.max(0, pos - segStart(seg) - 0.5));
   } else {
     enterLiveEdge(activeDay);
   }
@@ -1217,6 +1223,12 @@ function ensureVideo(day) {
     applyRate();
   });
   video.addEventListener("timeupdate", () => {
+    // a clipped segment ends at midnight, not where its file does
+    const seg = activeDay && activeDay.segments && activeDay.segments[curSeg];
+    if (seg && seg.clip && video.currentTime - segStart(seg) >= seg.dur) {
+      onSegmentEnded();
+      return;
+    }
     const wall = currentWall();
     if (!dragging) timeline.value = wall;
     clock.textContent = fmtHMS(wall);

@@ -365,21 +365,37 @@ def _mtx_days(cam):
     days = {}
     today = datetime.now(TZ).strftime("%Y%m%d")
     for st, dur, name in segs:
-        date = datetime.fromtimestamp(st, TZ).strftime("%Y%m%d")
-        d = days.setdefault(date, {"date": date, "size": 0, "url": None,
-                                   "live": date == today, "source": "mediamtx",
-                                   "breaks": [], "segments": []})
-        wall = round(_sec_of_day(st), 2)
-        # a segment running past midnight is drawn up to the day's end
-        shown = round(min(dur, 86400 - wall), 2)
-        cum = d["breaks"][-1]["cum"] + d["breaks"][-1]["dur"] if d["breaks"] else 0
-        d["breaks"].append({"cum": round(cum, 2), "wall": wall, "dur": shown})
-        d["segments"].append({"url": f"/media/mrec/{cam}/{name}", "wall": wall,
-                              "dur": round(dur, 2)})
         try:
-            d["size"] += os.path.getsize(os.path.join(camdir, name))
+            size = os.path.getsize(os.path.join(camdir, name))
         except OSError:
-            pass
+            size = 0
+        # A segment that runs past midnight belongs to both days: the part
+        # before 00:00 to the day it started on, cut there (`clip`), and the
+        # rest to the next one, as the same file played from `start` seconds
+        # in. Without that, a new day began wherever its first own segment
+        # did -- up to ten minutes after midnight -- with that footage only
+        # reachable by playing the day before past its end.
+        into = 0.0
+        while into < dur - 0.01:
+            at = st + into
+            date = datetime.fromtimestamp(at, TZ).strftime("%Y%m%d")
+            wall = round(_sec_of_day(at), 2)
+            part = min(dur - into, 86400 - wall)
+            d = days.setdefault(date, {"date": date, "size": 0, "url": None,
+                                       "live": date == today, "source": "mediamtx",
+                                       "breaks": [], "segments": []})
+            seg = {"url": f"/media/mrec/{cam}/{name}", "wall": wall,
+                   "dur": round(part, 2)}
+            if into:
+                seg["start"] = round(into, 2)
+            if into + part < dur - 0.01:
+                seg["clip"] = True
+            d["segments"].append(seg)
+            if not into:
+                d["size"] += size
+            into += part
+    for d in days.values():
+        d["breaks"] = _chain_breaks(d["segments"])
     return days
 
 
