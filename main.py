@@ -628,6 +628,25 @@ def media_mrec(cam: str, filename: str, request: Request):
     return _serve_video(path, request)
 
 
+def _ffmpeg_stream(cmd, stdin_text):
+    """Run ffmpeg and yield its stdout. A generator, so ffmpeg starts only
+    once the response does: a download cancelled before its first byte (a
+    double click, a closed tab) used to leave one running with nobody
+    reading it, stuck on a full pipe for good. Closed early or finished,
+    the process is always reaped."""
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL)
+    try:
+        proc.stdin.write(stdin_text.encode())
+        proc.stdin.close()
+        while chunk := proc.stdout.read(CHUNK):
+            yield chunk
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+
+
 @app.get("/api/cameras/{cam}/download")
 def download(cam: str, day: str, start: float | None = None,
              duration: float | None = None):
@@ -666,27 +685,11 @@ def download(cam: str, day: str, start: float | None = None,
            "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy", "-c:a", "aac",
            "-movflags", "frag_keyframe+empty_moov+default_base_moof",
            "-f", "mp4", "pipe:1"]
-    try:
-        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL)
-    except OSError as ex:
-        raise HTTPException(502, f"ffmpeg: {ex}") from None
-    proc.stdin.write(listing.encode())
-    proc.stdin.close()
-
-    def stream():
-        try:
-            while chunk := proc.stdout.read(CHUNK):
-                yield chunk
-        finally:
-            # the browser may cancel mid-download: don't leave ffmpeg behind
-            if proc.poll() is None:
-                proc.kill()
-            proc.wait()
 
     label = datetime.fromtimestamp(first, TZ).strftime("%Y%m%d-%H%M%S")
-    return StreamingResponse(stream(), media_type="video/mp4", headers={
-        "Content-Disposition": f'attachment; filename="{cam}-{label}.mp4"'})
+    return StreamingResponse(_ffmpeg_stream(cmd, listing), media_type="video/mp4",
+                             headers={"Content-Disposition":
+                                      f'attachment; filename="{cam}-{label}.mp4"'})
 
 
 @app.get("/media/events/{cam}/{day}/{filename}")
