@@ -73,7 +73,6 @@
   }
   .tabs button:hover { color: var(--text); }
   .tabs button.active { background: var(--accent); color: #fff; }
-  .tabs button[data-tab="dashboard"] { text-transform: none; letter-spacing: .03em; }
 
   /* ---------- the stage ----------
      There is exactly one live <video> per camera, and it stays put: tearing it
@@ -100,7 +99,11 @@
      picture floating in a tall box with a band of black above and below --
      and cropping it to fit (object-fit: cover) threw away the edges of the
      frame, which on a security camera is the part you care about. */
-  body.mode-wall .wall { grid-auto-rows: auto; align-content: center; }
+  /* the gap lines between tiles are the grid's background; the space around
+     a centred grid is not, so it takes the page colour instead of the
+     border grey (which showed as bands above and below the tiles) */
+  body.mode-wall .wall { grid-auto-rows: auto; align-content: center; background: var(--bg); }
+  body.mode-wall .wall .tile { outline: 1px solid var(--border); }
   body.mode-wall .tile { aspect-ratio: 16/9; }
   @media (min-width: 700px) {
     body.mode-wall .wall.n2 { grid-template-columns: 1fr 1fr; }
@@ -142,6 +145,17 @@
     color: var(--faint); font-size: 13px; text-align: center; padding: 0 24px;
   }
 
+  /* says on the picture whether it is live or a recording, and of which day */
+  .stage-badge {
+    position: absolute; top: 10px; left: 10px; z-index: 3; pointer-events: none;
+    display: flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 8px;
+    background: #000a; border: 1px solid #ffffff22; color: #fff;
+    font-size: 12px; font-weight: 700; letter-spacing: .05em;
+  }
+  .stage-badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .stage-badge.live .dot { background: var(--live); animation: pulse 1.6s ease-in-out infinite; }
+  body.mode-wall .stage-badge { display: none; }
+
   /* ---------- scrub bar: live toggle + day picker + jump, always live ---------- */
   .scrub {
     margin: 14px auto 0; width: calc(100% - 40px); max-width: 1100px;
@@ -168,6 +182,9 @@
   .live-btn.active .dot { background: var(--live); animation: pulse 1.6s ease-in-out infinite; }
   .live-btn:hover { border-color: var(--accent); color: var(--text); }
   .live-btn.active:hover { border-color: var(--live); color: var(--live); }
+  /* away from live it is the way back, so it reads as a button to press */
+  .live-btn:not(.active) { color: var(--text); border-color: var(--live); }
+  .live-btn:not(.active) .dot { background: var(--live); }
 
   /* transport sits in the middle of the row, flanked by the live button and
      the selects; on a phone the row wraps and it centres on its own line */
@@ -229,10 +246,15 @@
     content: ""; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
     border: 5px solid transparent; border-top-color: var(--accent);
   }
-  .timeline-ends {
-    display: flex; justify-content: space-between; margin-top: 6px;
+  /* hour labels under the ribbon, placed like the marks (markX) */
+  .timeline-ticks {
+    position: relative; height: 16px; margin-top: 6px;
     font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums;
   }
+  .timeline-ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+  .timeline-ticks span.edge-l { transform: none; }
+  .timeline-ticks span.edge-r { transform: translateX(-100%); }
+  .timeline-ticks span.now { color: var(--live); font-weight: 600; }
 
   /* ---------- detections (centinela) ---------- */
   /* A ribbon under the slider rather than marks drawn on the track: a range
@@ -276,7 +298,9 @@
     gap: 8px; margin-top: 6px; font-size: 11px; color: var(--muted);
   }
   .mark-tip .row b { color: var(--text); font-size: 12px; text-transform: capitalize; }
-  .legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+  .legend-title { font-size: 11px; color: var(--faint); font-weight: 600; margin-right: 2px; }
+  .legend button.off { text-decoration: line-through; }
   .legend button {
     display: flex; align-items: center; gap: 6px; cursor: pointer;
     background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
@@ -286,7 +310,13 @@
   .legend button .sw { width: 8px; height: 8px; border-radius: 50%; }
   .legend button.off { opacity: .35; }
   .legend button:hover { border-color: var(--accent); }
+  .scrub-state {
+    text-align: center; font-size: 12px; font-weight: 600; color: var(--muted);
+    letter-spacing: .04em; margin-top: 2px; min-height: 1.3em;
+  }
+  .scrub-state.live { color: var(--live); }
   .scrub-clock {
+    min-height: 1.2em;
     margin-top: 12px; text-align: center; font-size: 26px; font-weight: 700; letter-spacing: .03em;
   }
 
@@ -351,6 +381,11 @@
     .icon-btn { width: 44px; height: 42px; }
     #day-select, #speed-select { padding: 9px 8px; font-size: 14px; }
     input[type="range"].timeline { height: 10px; }
+    .legend { gap: 8px; }
+    .legend button { padding: 7px 12px; font-size: 13px; min-height: 34px; }
+    .marks { height: 22px; }
+    .mark { top: 4px; height: 14px; }
+    .stage-badge { top: 8px; left: 8px; font-size: 11px; }
     input[type="range"].timeline::-webkit-slider-thumb { width: 24px; height: 24px; }
     input[type="range"].timeline::-moz-range-thumb { width: 24px; height: 24px; }
     .scrub-bubble { font-size: 15px; padding: 6px 12px; }
@@ -378,6 +413,7 @@
   <div class="wall" id="wall"></div>
   <div id="play-layer" hidden></div>
   <div class="empty" id="stage-empty" hidden>Cargando…</div>
+  <div class="stage-badge" id="stage-badge" hidden></div>
 </main>
 
 <div id="single" hidden>
@@ -407,7 +443,7 @@
       </div>
 
       <div class="scrub-controls">
-        <select id="speed-select" disabled>
+        <select id="speed-select" disabled title="Velocidad de reproducción" aria-label="Velocidad de reproducción">
           <option value="0.25">0.25×</option>
           <option value="0.5">0.5×</option>
           <option value="1" selected>1×</option>
@@ -417,7 +453,7 @@
           <option value="8">8×</option>
           <option value="16">16×</option>
         </select>
-        <select id="day-select"></select>
+        <select id="day-select" title="Día" aria-label="Día"></select>
         <!-- downloads, stitched by mediamtx's playback server (download_enabled):
              one labelled button, a menu with what each choice will download -->
         <div class="dl-wrap" id="dl-wrap" hidden>
@@ -454,10 +490,11 @@
       <input type="range" class="timeline" id="timeline" min="0" max="0" value="0" step="1">
       <div class="marks" id="marks"></div>
       <div class="mark-tip" id="mark-tip" hidden></div>
-      <div class="timeline-ends"><span id="t-start">--:--</span><span id="t-end">--:--</span></div>
+      <div class="timeline-ticks" id="ticks" aria-hidden="true"></div>
     </div>
     <div class="legend" id="legend" hidden></div>
-    <div class="scrub-clock mono" id="clock">--:--:--</div>
+    <div class="scrub-clock mono" id="clock"></div>
+    <div class="scrub-state" id="clock-state"></div>
   </div>
 </div>
 
@@ -466,7 +503,8 @@ const $ = (s) => document.querySelector(s);
 const stage = $("#stage"), wall = $("#wall");
 const playLayer = $("#play-layer"), vpEmpty = $("#stage-empty");
 const timeline = $("#timeline"), clock = $("#clock"), bubble = $("#bubble");
-const tStart = $("#t-start"), tEnd = $("#t-end");
+const clockState = $("#clock-state"), stageBadge = $("#stage-badge");
+const ticks = $("#ticks");
 const daySelect = $("#day-select"), speedSelect = $("#speed-select");
 const liveBtn = $("#live-btn"), liveBtnLabel = $("#live-btn-label");
 const soundBtn = $("#sound-btn");
@@ -496,6 +534,32 @@ try { hidden = JSON.parse(localStorage.getItem("vigilante.hidden") || "{}"); } c
 
 function fmtDate(yyyymmdd) {
   return `${yyyymmdd.slice(6, 8)}/${yyyymmdd.slice(4, 6)}/${yyyymmdd.slice(0, 4)}`;
+}
+// "Hoy", "Ayer", or the weekday and date: "jue 11/12"
+const WEEKDAYS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+function dayLabel(day) {
+  if (day.live) return "Hoy";
+  const d = new Date(Number(day.date.slice(0, 4)), Number(day.date.slice(4, 6)) - 1,
+                     Number(day.date.slice(6, 8)));
+  const today = allDays.find((x) => x.live);
+  if (today) {
+    const t = new Date(Number(today.date.slice(0, 4)), Number(today.date.slice(4, 6)) - 1,
+                       Number(today.date.slice(6, 8)));
+    if (Math.round((t - d) / 86400000) === 1) return "Ayer";
+  }
+  return `${WEEKDAYS[d.getDay()]} ${day.date.slice(6, 8)}/${day.date.slice(4, 6)}`;
+}
+// what the picture is showing, said in two places: on the video and under
+// the clock
+function setViewState(mode, day) {
+  const live = mode === "live";
+  stageBadge.hidden = mode === "none";
+  stageBadge.className = `stage-badge${live ? " live" : ""}`;
+  stageBadge.innerHTML = '<span class="dot"></span>'
+    + (live ? "EN VIVO" : `GRABACIÓN · ${day ? dayLabel(day).toUpperCase() : ""}`);
+  clockState.className = `scrub-state${live ? " live" : ""}`;
+  clockState.textContent = mode === "none" ? "" : live ? "En vivo"
+    : `Grabación de ${day && day.live ? "hoy" : day ? dayLabel(day).toLowerCase() : ""}`;
 }
 function fmtHMS(totalSeconds) {
   const s = Math.max(0, Math.round(totalSeconds)) % 86400;
@@ -606,6 +670,7 @@ function showPlayback() {
     const v = tile.querySelector("video");
     if (v) v.muted = true;
   }
+  applyPlaybackSound();
   updateSoundBtn();
 }
 
@@ -620,7 +685,7 @@ function buildTabs() {
     b.onclick = () => showTab(tab);
     tabs.appendChild(b);
   };
-  mk("dashboard", "DASHBOARD");
+  mk("dashboard", "Todas");
   cameras.forEach((cam) => mk(cam, cam));
 }
 
@@ -807,9 +872,9 @@ function fillWall() {
 }
 
 // ---------------- sound ----------------
-// Only the camera being watched on its own can be unmuted, and only live:
-// recordings are video-only, and a wall of cameras all unmuted at once is
-// nobody's idea of useful.
+// Only the camera being watched on its own can be unmuted -- a wall of
+// cameras all unmuted at once is nobody's idea of useful. The same choice
+// applies live and to recordings (mediamtx records the camera's audio).
 function soundOn() {
   return currentCam && muted[currentCam] === false;
 }
@@ -838,14 +903,28 @@ const ICON_SOUND_OFF =
   + '<path d="M4 9.5v5h3.2L12 18.6V5.4L7.2 9.5H4z" fill="currentColor"/>'
   + '<path d="M16 10l4 4M20 10l-4 4"/></svg>';
 
+// the recording being played follows the same choice; a browser that will
+// not play it with sound gets it muted, and the button says so
+function applyPlaybackSound() {
+  if (!video || atLiveEdge) return;
+  const want = soundOn();
+  video.muted = !want;
+  if (want && !video.paused) {
+    video.play().catch(() => { video.muted = true; video.play().catch(() => {}); updateSoundBtn(); });
+  }
+}
+
 function updateSoundBtn() {
-  const live = !!currentCam && atLiveEdge && !!mediamtxUrl;
-  soundBtn.hidden = !mediamtxUrl;
-  soundBtn.disabled = !live;
-  const on = live && soundOn();
+  const solo = document.body.classList.contains("mode-solo") && !!currentCam;
+  const usable = solo && (atLiveEdge ? !!mediamtxUrl : !!video);
+  soundBtn.hidden = !mediamtxUrl && !video;
+  soundBtn.disabled = !usable;
+  const playing = atLiveEdge ? true : !!video && !video.muted;
+  const on = usable && soundOn() && playing;
   soundBtn.innerHTML = on ? ICON_SOUND_ON : ICON_SOUND_OFF;
   soundBtn.classList.toggle("on", on);
   soundBtn.title = on ? "Silenciar" : "Activar sonido";
+  soundBtn.setAttribute("aria-label", soundBtn.title);
 }
 
 soundBtn.onclick = () => {
@@ -854,7 +933,7 @@ soundBtn.onclick = () => {
   // which would read the untouched default as unmuted and need two clicks
   muted[currentCam] = muted[currentCam] === false;
   try { localStorage.setItem("vigilante.muted", JSON.stringify(muted)); } catch {}
-  applyMute(currentCam);
+  if (atLiveEdge) applyMute(currentCam); else { applyPlaybackSound(); updateSoundBtn(); }
 };
 
 // ---------------- clock// ---------------- clock (runs all day today, live or rewound) ----------------
@@ -863,7 +942,7 @@ soundBtn.onclick = () => {
 // going back that much real time.
 function startLiveClock() {
   stopLiveClock();
-  let ticks = 0;
+  let n = 0;
   const tick = () => {
     const now = nowWall();
     if (activeDay && activeDay.live && !dragging) timeline.max = now;
@@ -874,7 +953,8 @@ function startLiveClock() {
     // `max` is now, so it moves every second and every mark's position with
     // it. Redrawing a few dozen divs once a tick is wasteful for a shift of
     // well under a pixel; every fifth is not, and still tracks.
-    if (++ticks % 5 === 0 && activeDay && activeDay.live) renderMarks();
+    if (++n % 5 === 0 && activeDay && activeDay.live) renderMarks();
+    if (n % 60 === 0 && activeDay && activeDay.live) renderTicks(activeDay);
   };
   tick();
   liveClockTimer = setInterval(tick, 1000);
@@ -934,11 +1014,13 @@ function renderMarks() {
   const counts = {};
   for (const ev of dayEvents) counts[ev.label] = (counts[ev.label] || 0) + 1;
 
-  legend.innerHTML = "";
+  legend.innerHTML = '<span class="legend-title">Detecciones</span>';
   legend.hidden = !dayEvents.length;
   for (const label of Object.keys(counts).sort((a, b) => counts[b] - counts[a])) {
     const b = document.createElement("button");
     b.className = hidden[label] ? "off" : "";
+    b.setAttribute("aria-pressed", String(!hidden[label]));
+    b.title = `${hidden[label] ? "Mostrar" : "Ocultar"} ${esLabel(label)} en la línea de tiempo`;
     b.innerHTML = `<span class="sw" style="background:var(--mk-${groupOf(label)})"></span>`
       + `${esLabel(label)} ${counts[label]}`;
     b.onclick = () => {
@@ -1055,7 +1137,7 @@ function buildDaySelect() {
   allDays.forEach((d) => {
     const opt = document.createElement("option");
     opt.value = d.date;
-    opt.textContent = d.live ? "Hoy" : fmtDate(d.date);
+    opt.textContent = dayLabel(d);
     daySelect.appendChild(opt);
   });
   if (activeDay) daySelect.value = activeDay.date;
@@ -1170,9 +1252,40 @@ function setTimelineRange(day) {
   // altogether, which looks exactly like a frozen slider
   timeline.min = Math.min(lo, hi - 1);
   timeline.max = Math.max(hi, lo + 1);
-  tStart.textContent = fmtHM(Number(timeline.min));
-  tEnd.textContent = day.live ? "ahora" : fmtHM(Number(timeline.max));
+  renderTicks(day);
 }
+
+// The first and last recorded minute at the ends, and whole hours between
+// them, as many as fit without crowding (every 1, 2, 3, 4 or 6 h).
+function renderTicks(day) {
+  ticks.innerHTML = "";
+  if (!day) return;
+  const lo = Number(timeline.min), hi = Number(timeline.max);
+  const px = timeline.clientWidth || 300;
+  const add = (w, text, cls) => {
+    const t = document.createElement("span");
+    t.textContent = text;
+    if (cls) t.className = cls;
+    t.style.left = `${markX(w)}px`;
+    ticks.appendChild(t);
+    return t;
+  };
+  add(lo, fmtHM(lo), "edge-l");
+  // a day whose last recording runs past midnight ends after 24:00; say so
+  // rather than wrap round to a small hour that reads like the morning
+  const endText = hi >= 86400
+    ? `${Math.floor(hi / 3600)}:${String(Math.floor((hi % 3600) / 60)).padStart(2, "0")}`
+    : fmtHM(hi);
+  add(hi, day.live ? "ahora" : endText, day.live ? "edge-r now" : "edge-r");
+  const step = [1, 2, 3, 4, 6].find((h) => (h * 3600) / (hi - lo) * px >= 56) || 6;
+  for (let h = Math.ceil(lo / 3600 / step) * step; h * 3600 < hi; h += step) {
+    const x = markX(h * 3600);
+    // keep clear of the end labels
+    if (x - markX(lo) < 46 || markX(hi) - x < 46) continue;
+    add(h * 3600, `${String(h).padStart(2, "0")}h`);
+  }
+}
+window.addEventListener("resize", () => { if (activeDay) renderTicks(activeDay); });
 
 // At the live edge the thumb belongs hard right, always: the range is
 // start-of-day..now and now is the right-hand end by definition. Re-asserted
@@ -1187,6 +1300,8 @@ function enterLiveEdge(day) {
   atLiveEdge = true;
   liveBtn.classList.add("active");
   liveBtnLabel.textContent = "EN VIVO";
+  liveBtn.title = "Estás viendo en vivo";
+  setViewState("live", day);
   daySelect.value = day.date;
   setTransportEnabled(false);
   back10Btn.disabled = false;   // rewinding is how you leave the live edge
@@ -1285,6 +1400,8 @@ function ensureVideo(day) {
   video.controls = false;
   video.playsInline = true;
   video.autoplay = true;
+  video.muted = true;   // autoplay is only allowed muted; sound follows below
+  video.addEventListener("playing", applyPlaybackSound, { once: true });
   video.dataset.day = day.date;
   playLayer.appendChild(video);
   video.addEventListener("loadedmetadata", () => {
@@ -1319,6 +1436,8 @@ function enterPlayback(day, atWall) {
   atLiveEdge = false;
   liveBtn.classList.remove("active");
   liveBtnLabel.textContent = "VOLVER A VIVO";
+  liveBtn.title = "Volver a la imagen en vivo";
+  setViewState("rec", day);
   daySelect.value = day.date;
   setTransportEnabled(true);
 
@@ -1330,6 +1449,7 @@ function enterPlayback(day, atWall) {
 
   const fresh = !sameVideo(day);
   ensureVideo(day);
+  updateSoundBtn();
   if (fresh) curSeg = -1;
   if (!day.segments && fresh) {
     pendingSeek = wallToVideo(day.breaks, wall);
@@ -1431,7 +1551,10 @@ function openDays(days) {
     activeDay = null; atLiveEdge = false;
     showLive(currentCam);
     timeline.max = 0; timeline.value = 0;
-    clock.textContent = "--:--:--";
+    clock.textContent = "";
+    ticks.innerHTML = "";
+    setViewState(mediamtxUrl ? "live" : "none");
+    clockState.textContent = "Todavía no hay grabaciones";
     setTransportEnabled(false);
     dayEvents = []; renderMarks();
   }
