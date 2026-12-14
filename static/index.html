@@ -300,13 +300,19 @@
     body.mode-solo #stage { width: calc(100% - 20px); margin-top: 10px; border-radius: 10px; }
     .scrub { width: calc(100% - 20px); }
     .scrub { margin-top: 10px; padding: 12px 12px 14px; border-radius: 12px; }
-    /* one row for the transport, one for everything else */
-    .scrub-top { grid-template-columns: 1fr 1fr; gap: 10px; }
+    /* Three rows: the transport; the live button with the speed and day
+       pickers; then the icon buttons (downloads, sound, fullscreen) sharing
+       the width. In one row they are wider than a phone, and a row that does
+       not fit widens the whole page. .scrub-controls steps aside so its
+       children wrap as items of this row. */
+    .scrub-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .scrub-top > .transport {
-      grid-column: 1 / -1; order: -1; gap: 14px;
+      flex: 1 0 100%; justify-content: center; order: -1; gap: 14px; margin: 0;
     }
-    .scrub-top > .live-btn { justify-self: start; }
-    .scrub-top > .scrub-controls { justify-self: end; }
+    .scrub-top > .scrub-controls { display: contents; }
+    .scrub-top > .live-btn { order: 0; white-space: nowrap; padding: 9px 12px; }
+    #day-select { flex: 1 1 auto; min-width: 0; }
+    .scrub-controls .icon-btn { flex: 1 1 22%; }
     /* fingers, not cursors */
     .transport button { width: 52px; height: 48px; }
     .transport button svg { width: 26px; height: 26px; }
