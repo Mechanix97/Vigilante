@@ -9,6 +9,9 @@ scrub back through what they recorded.
   can drag left to rewind into the day's footage, a day picker, transport
   controls (pause, ±10s, playback speed), and a clock that shows the real
   time of day you are looking at.
+* **Detections** — if [CENTINELA](https://github.com/Mechanix97/centinela) is
+  running, a ribbon under the timeline marks when a person, a vehicle or an
+  animal was in frame. Hover for the snapshot, click to jump there.
 
 It is read-only: both recording trees are mounted read-only and it never
 writes into them. Live video is mediamtx's own WebRTC player, embedded.
@@ -26,6 +29,9 @@ writes into them. Live video is mediamtx's own WebRTC player, embedded.
                                           VIGILANTE  ────────────────────────>  browser
                                                                               (playback)
 ```
+
+A third directory, `EVENTS_DIR`, is optional: it is what CENTINELA writes, and
+without it the timeline simply has no ribbon.
 
 VIGILANTE only needs the two directories and the mediamtx URL. A finished day
 plays from its one consolidated file; today plays straight from the segments,
@@ -67,7 +73,31 @@ DAILY_DIR/<camera>/<YYYYMMDD>.mp4     one consolidated file per day
 DAILY_DIR/<camera>/<YYYYMMDD>.json    its timeline sidecar
 RECORD_DIR/<camera>/<ts>.mp4          today's rolling segments
 RECORD_DIR/<camera>/.session-*.json   recording-session indexes
+EVENTS_DIR/<camera>/<YYYYMMDD>.json   detections, if CENTINELA is running
+EVENTS_DIR/<camera>/<YYYYMMDD>/*.jpg  one snapshot per detection
 ```
+
+## Recordings from mediamtx
+
+With `record: yes` in mediamtx (see aidot-camera-webrtc's
+`mediamtx/mediamtx.yml`), the recordings are mediamtx's own and VIGILANTE
+reads them through its playback server:
+
+| Variable | Meaning |
+|---|---|
+| `PLAYBACK_URL` | mediamtx's playback server, as reachable from this container (`http://host.docker.internal:9996`). Unset: only the old recorder's days. |
+| `MREC_DIR` | mediamtx's recordings, mounted read-only (`/mrec`). Segments are served from here, with Range, so the player can seek. |
+| `MREC_NAME_TZ_OFFSET_HOURS` | the clock mediamtx names its files by; `0` (UTC) unless its container sets `TZ`. |
+
+* The day list and the gaps in it come from `/list`; each mediamtx day plays
+  as a chain of its segments, the same way today always has.
+* Days from before the switch keep playing from the old files until their
+  retention removes them. The day of the switch chains both recorders'
+  segments.
+* Two buttons next to the day picker download the day, or ten minutes from
+  where you are, as one mp4: each recorded stretch comes from `/get` and
+  ffmpeg joins them, video as recorded and audio as AAC.
+* The playback server is not exposed to the LAN: only this app asks it.
 
 ## Usage
 
@@ -85,8 +115,11 @@ in front of it if that ever stops being true.
 | Endpoint | Returns |
 |---|---|
 | `GET /api/cameras` | camera names |
-| `GET /api/config` | `{mediamtx_url, live_enabled}` for the frontend |
+| `GET /api/config` | `{mediamtx_url, live_enabled, events_enabled}` for the frontend |
 | `GET /api/cameras/{cam}/days` | one entry per day, newest first, each with its timeline `breaks` |
+| `GET /api/cameras/{cam}/download?day=&start=&duration=` | one mp4 of a day or a stretch of it (mediamtx days) |
+| `GET /api/cameras/{cam}/events?day=` | what CENTINELA detected that day |
+| `GET /media/events/{cam}/{day}/{file}` | one detection's snapshot |
 | `GET /media/daily/{cam}/{file}` | a consolidated day (HTTP Range supported) |
 | `GET /media/rec/{cam}/{file}` | one raw segment, including the one being recorded (HTTP Range supported) |
 
@@ -98,6 +131,7 @@ in front of it if that ever stops being true.
 | `RECORD_DIR` | `/rec` | rolling segments |
 | `TZ_OFFSET_HOURS` | `-3` | used to decide which day "today" is; match aidot-camera-webrtc's `TZ` |
 | `MEDIAMTX_URL` | — | base URL of mediamtx's WebRTC listener (e.g. `http://homelab:8889`), reachable from the *browser*. Unset hides live view. |
+| `EVENTS_DIR` | `/events` | what CENTINELA writes. Absent hides the detection ribbon. |
 
 ## Notes
 
@@ -124,6 +158,13 @@ in front of it if that ever stops being true.
   never read again, and evicting the oldest keeps that churn from displacing
   the entries that are actually reused.
 * No thumbnails on the day picker yet.
-* Motion detection is deliberately out of scope; the recording layout and this
-  app's read-only API are meant to stay stable for a future companion that
-  does it.
+* Detection is CENTINELA's job, not this app's — it stays a reader. The events
+  tree is mounted read-only like the recordings, and everything about drawing
+  the ribbon is arithmetic this app already did: events are stamped in
+  seconds-of-day, the same coordinate the slider runs in, so a mark is placed
+  exactly the way the scrub bubble is and cannot drift from the footage it
+  points at.
+* The ribbon is a strip under the slider rather than marks drawn on the track.
+  A range input owns the pointer events over itself, so a mark on top of it
+  could be seen and not clicked — and a mark you cannot click is half a
+  feature.

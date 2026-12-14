@@ -16,12 +16,17 @@ jobs:
           python-version: "3.12"
 
       - name: Byte-compile
-        run: python -m compileall -q main.py
+        run: python -m compileall -q main.py tests
 
       - name: Lint
         run: |
           pip install ruff
           ruff check .
+
+      - name: Unit tests
+        run: |
+          pip install -r requirements.txt
+          python -m unittest discover -s tests -v
 
       - name: Docker build
         run: docker build -t vigilante:ci .

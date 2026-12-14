@@ -23,6 +23,11 @@
     --accent-dim: #5b8cff33;
     --live: #ff4d5e;
     --live-dim: #ff4d5e26;
+    /* detection marks, by what was seen */
+    --mk-person: #ff4d5e;
+    --mk-vehicle: #5b8cff;
+    --mk-animal: #4dd6a0;
+    --mk-other: #c08bff;
     --radius: 14px;
     --radius-sm: 9px;
   }
@@ -228,6 +233,59 @@
     display: flex; justify-content: space-between; margin-top: 6px;
     font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums;
   }
+
+  /* ---------- detections (centinela) ---------- */
+  /* A ribbon under the slider rather than marks drawn on the track: a range
+     input owns the pointer events over itself, so a mark on top of it could
+     be seen and not clicked -- and a mark you cannot click is half a feature.
+     Inset by the same half-thumb the track is, so a mark sits directly under
+     the position on the slider that it means. */
+  .marks {
+    position: relative; height: 16px; margin-top: 8px;
+    border-radius: 6px; background: var(--surface-2);
+  }
+  .marks:empty::after {
+    content: "sin detecciones"; position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; color: var(--faint); letter-spacing: .04em;
+  }
+  .mark {
+    position: absolute; top: 3px; height: 10px; border-radius: 3px;
+    cursor: pointer; opacity: .85; transition: opacity .1s, transform .1s;
+  }
+  .mark:hover { opacity: 1; transform: scaleY(1.4); }
+  .mark.person  { background: var(--mk-person); }
+  .mark.vehicle { background: var(--mk-vehicle); }
+  .mark.animal  { background: var(--mk-animal); }
+  .mark.other   { background: var(--mk-other); }
+  /* still in progress: it has no end yet, so say so rather than drawing a
+     length that is only "as far as we have got" */
+  .mark.open { animation: pulse 1.6s ease-in-out infinite; }
+  .mark-tip {
+    position: absolute; top: calc(100% + 8px); transform: translateX(-50%);
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 7px; width: 176px; pointer-events: none;
+    box-shadow: 0 10px 28px rgba(0,0,0,.55); z-index: 4;
+  }
+  .mark-tip img {
+    width: 100%; aspect-ratio: 16/9; object-fit: cover;
+    border-radius: 5px; display: block; background: var(--bg);
+  }
+  .mark-tip .row {
+    display: flex; justify-content: space-between; align-items: baseline;
+    gap: 8px; margin-top: 6px; font-size: 11px; color: var(--muted);
+  }
+  .mark-tip .row b { color: var(--text); font-size: 12px; text-transform: capitalize; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .legend button {
+    display: flex; align-items: center; gap: 6px; cursor: pointer;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+    border-radius: 99px; padding: 4px 10px; font: inherit; font-size: 11px;
+    font-weight: 600; text-transform: capitalize; transition: opacity .15s;
+  }
+  .legend button .sw { width: 8px; height: 8px; border-radius: 50%; }
+  .legend button.off { opacity: .35; }
+  .legend button:hover { border-color: var(--accent); }
   .scrub-clock {
     margin-top: 12px; text-align: center; font-size: 26px; font-weight: 700; letter-spacing: .03em;
   }
@@ -324,6 +382,20 @@
           <option value="16">16×</option>
         </select>
         <select id="day-select"></select>
+        <!-- downloads, stitched by mediamtx's playback server (download_enabled) -->
+        <button id="dl-clip-btn" class="icon-btn" title="Descargar 10 min desde acá"
+                aria-label="Descargar 10 minutos desde la posición actual" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>
+          </svg>
+        </button>
+        <button id="dl-day-btn" class="icon-btn" title="Descargar el día" aria-label="Descargar el día entero" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>
+          </svg>
+        </button>
         <button id="sound-btn" class="icon-btn" title="Activar sonido" aria-label="Activar sonido"></button>
         <button id="fs-btn" class="icon-btn" title="Pantalla completa" aria-label="Pantalla completa">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -336,8 +408,11 @@
     <div class="timeline-wrap">
       <div class="scrub-bubble mono" id="bubble" hidden>--:--:--</div>
       <input type="range" class="timeline" id="timeline" min="0" max="0" value="0" step="1">
+      <div class="marks" id="marks"></div>
+      <div class="mark-tip" id="mark-tip" hidden></div>
       <div class="timeline-ends"><span id="t-start">--:--</span><span id="t-end">--:--</span></div>
     </div>
+    <div class="legend" id="legend" hidden></div>
     <div class="scrub-clock mono" id="clock">--:--:--</div>
   </div>
 </div>
@@ -351,11 +426,16 @@ const tStart = $("#t-start"), tEnd = $("#t-end");
 const daySelect = $("#day-select"), speedSelect = $("#speed-select");
 const liveBtn = $("#live-btn"), liveBtnLabel = $("#live-btn-label");
 const soundBtn = $("#sound-btn");
+const dlClipBtn = $("#dl-clip-btn"), dlDayBtn = $("#dl-day-btn");
 const playBtn = $("#play-btn"), back10Btn = $("#back10-btn"), fwd10Btn = $("#fwd10-btn");
 let cameras = [], mediamtxUrl = "", currentCam = null;
 let allDays = [], activeDay = null, atLiveEdge = false;
 let video = null, dragging = false, liveClockTimer = null;
 let curSeg = -1, pendingSeek = null, lastEnded = { seg: -1, at: -1 };
+const marks = $("#marks"), markTip = $("#mark-tip"), legend = $("#legend");
+let eventsEnabled = false, dayEvents = [];
+let downloadEnabled = false;
+const eventsCache = {};  // `cam|day` -> events, same reason as daysCache
 const daysCache = {};   // per camera, so reopening a tab draws immediately
 const livePcs = {}, retryTimers = {};
 // per-camera sound preference. Muted unless the viewer has said otherwise --
@@ -363,6 +443,11 @@ const livePcs = {}, retryTimers = {};
 // sound button itself provides.
 let muted = {};
 try { muted = JSON.parse(localStorage.getItem("vigilante.muted") || "{}"); } catch {}
+// which labels the ribbon shows. Absent means shown: a camera pointed at the
+// street logs a lot of cars, and hiding them has to be one click, not a
+// setting you have to find.
+let hidden = {};
+try { hidden = JSON.parse(localStorage.getItem("vigilante.hidden") || "{}"); } catch {}
 
 function fmtDate(yyyymmdd) {
   return `${yyyymmdd.slice(6, 8)}/${yyyymmdd.slice(4, 6)}/${yyyymmdd.slice(0, 4)}`;
@@ -733,6 +818,7 @@ soundBtn.onclick = () => {
 // going back that much real time.
 function startLiveClock() {
   stopLiveClock();
+  let ticks = 0;
   const tick = () => {
     const now = nowWall();
     if (activeDay && activeDay.live && !dragging) timeline.max = now;
@@ -740,6 +826,10 @@ function startLiveClock() {
       clock.textContent = fmtHMS(now);
       if (!dragging) pinToLiveEdge();
     }
+    // `max` is now, so it moves every second and every mark's position with
+    // it. Redrawing a few dozen divs once a tick is wasteful for a shift of
+    // well under a pixel; every fifth is not, and still tracks.
+    if (++ticks % 5 === 0 && activeDay && activeDay.live) renderMarks();
   };
   tick();
   liveClockTimer = setInterval(tick, 1000);
@@ -747,6 +837,141 @@ function startLiveClock() {
 function stopLiveClock() {
   if (liveClockTimer) { clearInterval(liveClockTimer); liveClockTimer = null; }
 }
+
+// ---------------- detections ----------------
+// centinela writes what it saw next to the recordings; this draws it under
+// the slider so a moment worth watching is a click rather than a scrub.
+// Events are stamped in seconds-of-day, the same coordinate the slider runs
+// in, so placing one is the same arithmetic as placing the bubble.
+const PREROLL = 4;   // land just before it, to see what walked in
+const GROUP = {
+  person: "person",
+  car: "vehicle", motorcycle: "vehicle", bicycle: "vehicle", bus: "vehicle",
+  truck: "vehicle", train: "vehicle", boat: "vehicle", airplane: "vehicle",
+  dog: "animal", cat: "animal", bird: "animal", horse: "animal",
+  sheep: "animal", cow: "animal", bear: "animal",
+};
+const ES = {
+  person: "persona", car: "auto", motorcycle: "moto", bicycle: "bici",
+  bus: "colectivo", truck: "camión", train: "tren", boat: "bote",
+  dog: "perro", cat: "gato", bird: "pájaro", horse: "caballo",
+  backpack: "mochila", umbrella: "paraguas", handbag: "cartera",
+  suitcase: "valija", bottle: "botella", cell_phone: "celular",
+};
+const esLabel = (l) => ES[l] || l.replace(/_/g, " ");
+const groupOf = (l) => GROUP[l] || "other";
+
+// Same inset as the thumb: the track is half a thumb short at each end, so a
+// mark placed with the raw fraction drifts from the position it marks.
+function markX(w) {
+  const lo = Number(timeline.min), hi = Number(timeline.max);
+  const frac = hi > lo ? Math.min(1, Math.max(0, (w - lo) / (hi - lo))) : 0;
+  return THUMB / 2 + frac * (timeline.clientWidth - THUMB);
+}
+
+function showTip(ev, x) {
+  markTip.innerHTML =
+    (ev.snap ? `<img src="${ev.snap}" alt="" loading="lazy">` : "") +
+    `<div class="row"><b>${esLabel(ev.label)}${ev.count > 1 ? ` ×${ev.count}` : ""}</b>` +
+    `<span class="mono">${fmtHMS(ev.start)}</span></div>`;
+  // keep it inside the box: a mark near either end would otherwise hang the
+  // card off the side of the panel
+  const half = 92, w = marks.clientWidth;
+  markTip.style.left = `${Math.min(w - half, Math.max(half, x))}px`;
+  markTip.hidden = false;
+}
+const hideTip = () => { markTip.hidden = true; };
+
+function renderMarks() {
+  if (!eventsEnabled) return;
+  marks.innerHTML = "";
+  hideTip();
+  const counts = {};
+  for (const ev of dayEvents) counts[ev.label] = (counts[ev.label] || 0) + 1;
+
+  legend.innerHTML = "";
+  legend.hidden = !dayEvents.length;
+  for (const label of Object.keys(counts).sort((a, b) => counts[b] - counts[a])) {
+    const b = document.createElement("button");
+    b.className = hidden[label] ? "off" : "";
+    b.innerHTML = `<span class="sw" style="background:var(--mk-${groupOf(label)})"></span>`
+      + `${esLabel(label)} ${counts[label]}`;
+    b.onclick = () => {
+      hidden[label] = !hidden[label];
+      try { localStorage.setItem("vigilante.hidden", JSON.stringify(hidden)); } catch {}
+      renderMarks();
+    };
+    legend.appendChild(b);
+  }
+
+  const live = nowWall();
+  for (const ev of dayEvents) {
+    if (hidden[ev.label]) continue;
+    const x0 = markX(ev.start);
+    // an event with no end is still happening; it runs to now
+    const x1 = markX(Math.max(ev.end == null ? live : ev.end, ev.start));
+    const el = document.createElement("div");
+    el.className = `mark ${groupOf(ev.label)}${ev.end == null ? " open" : ""}`;
+    el.style.left = `${x0}px`;
+    el.style.width = `${Math.max(3, x1 - x0)}px`;
+    el.setAttribute("aria-label", `${esLabel(ev.label)} ${fmtHMS(ev.start)}`);
+    el.onclick = () => {
+      if (!activeDay) return;
+      enterPlayback(activeDay,
+        Math.max(dayStartWall(activeDay), ev.start - PREROLL));
+    };
+    el.onpointerenter = () => showTip(ev, x0);
+    el.onpointerleave = hideTip;
+    marks.appendChild(el);
+  }
+}
+
+// Cached first so the ribbon draws with the tab, refreshed after: the events
+// file is small, but the round trip is still a round trip and the marks for
+// a day already looked at do not change behind you.
+async function syncEvents() {
+  if (!eventsEnabled || !activeDay || !currentCam) return;
+  const key = `${currentCam}|${activeDay.date}`;
+  dayEvents = eventsCache[key] || [];
+  renderMarks();
+  try {
+    const r = await fetch(`/api/cameras/${currentCam}/events?day=${activeDay.date}`);
+    if (!r.ok) return;
+    const { events, day, camera } = await r.json();
+    eventsCache[`${camera}|${day}`] = events;
+    if (currentCam === camera && activeDay && activeDay.date === day) {
+      dayEvents = events;
+      renderMarks();
+    }
+  } catch {}
+}
+
+// ---------------- downloads ----------------
+// The server asks mediamtx to stitch the stretch into one mp4 and streams it
+// back as an attachment; navigating to it starts the download in place.
+function download(params) {
+  if (!downloadEnabled || !activeDay || !currentCam) return;
+  if (activeDay.source !== "mediamtx") {
+    // a day from before the switch: its one consolidated file is already the
+    // whole day; a stretch of it is not something the old recorder can cut
+    if (activeDay.url && !params.start) {
+      const a = document.createElement("a");
+      a.href = activeDay.url;
+      a.download = `${currentCam}-${activeDay.date}.mp4`;
+      document.body.appendChild(a); a.click(); a.remove();
+    } else {
+      alert("Este día es anterior a la grabación con mediamtx: solo se puede bajar el día entero.");
+    }
+    return;
+  }
+  const q = new URLSearchParams({ day: activeDay.date, ...params });
+  window.location.href = `/api/cameras/${currentCam}/download?${q}`;
+}
+dlDayBtn.onclick = () => download({});
+dlClipBtn.onclick = () => {
+  const from = Math.max(0, Math.floor(atLiveEdge ? nowWall() - 600 : currentWall()));
+  download({ start: from, duration: 600 });
+};
 
 // ---------------- day select ----------------
 function buildDaySelect() {
@@ -897,6 +1122,7 @@ function enterLiveEdge(day) {
   hideBubble();
   updatePlayIcon();
   startLiveClock();
+  syncEvents();
 }
 
 // ---------------- playback (a specific day, or today rewound) ----------------
@@ -906,7 +1132,7 @@ function currentWall() {
   if (!video || !activeDay) return Number(timeline.value);
   if (activeDay.segments) {
     const seg = activeDay.segments[curSeg];
-    return seg ? seg.wall + video.currentTime : Number(timeline.value);
+    return seg ? seg.wall + video.currentTime - segStart(seg) : Number(timeline.value);
   }
   return videoToWall(activeDay.breaks, video.currentTime);
 }
@@ -917,9 +1143,15 @@ function setVideoTime(t) {
   else pendingSeek = t;
 }
 
+// A segment may be a piece of a longer file: the part of one that ran past
+// midnight, played on the next day from `start` seconds in; and on its first
+// day it is `clip`ped at midnight. Positions within a segment are measured
+// from its own start, so the file time is that plus `start`.
+function segStart(seg) { return (seg && seg.start) || 0; }
+
 function loadSegment(i, offset) {
   curSeg = i;
-  pendingSeek = offset;
+  pendingSeek = segStart(activeDay.segments[i]) + offset;
   video.src = activeDay.segments[i].url;
   video.load();
   video.play().catch(() => {});
@@ -931,7 +1163,7 @@ function seekWall(wall) {
     const hit = segmentAt(activeDay, wall);
     if (!hit) return;
     if (hit.i !== curSeg) loadSegment(hit.i, hit.offset);
-    else setVideoTime(hit.offset);
+    else setVideoTime(segStart(activeDay.segments[hit.i]) + hit.offset);
   } else {
     setVideoTime(wallToVideo(activeDay.breaks, wall));
   }
@@ -951,12 +1183,15 @@ async function onSegmentEnded() {
   // however much of the growing segment the browser was handed when it asked
   // for it -- reloading gets the rest. Only once, though: if it ends twice in
   // the same place there is nothing more coming and live is where to be.
+  // a past day that has run out has simply ended: there is no live edge to
+  // go to on it (its segments come from mediamtx, not just today's)
+  if (!activeDay.live) { video.pause(); updatePlayIcon(); return; }
   const pos = video.currentTime;
   const seg = activeDay.segments && activeDay.segments[curSeg];
   const stuck = lastEnded.seg === curSeg && Math.abs(lastEnded.at - pos) < 1;
   lastEnded = { seg: curSeg, at: pos };
-  if (!stuck && seg && nowWall() - (seg.wall + pos) > 30) {
-    loadSegment(curSeg, Math.max(0, pos - 0.5));
+  if (!stuck && seg && nowWall() - (seg.wall + pos - segStart(seg)) > 30) {
+    loadSegment(curSeg, Math.max(0, pos - segStart(seg) - 0.5));
   } else {
     enterLiveEdge(activeDay);
   }
@@ -988,6 +1223,12 @@ function ensureVideo(day) {
     applyRate();
   });
   video.addEventListener("timeupdate", () => {
+    // a clipped segment ends at midnight, not where its file does
+    const seg = activeDay && activeDay.segments && activeDay.segments[curSeg];
+    if (seg && seg.clip && video.currentTime - segStart(seg) >= seg.dur) {
+      onSegmentEnded();
+      return;
+    }
     const wall = currentWall();
     if (!dragging) timeline.value = wall;
     clock.textContent = fmtHMS(wall);
@@ -1024,6 +1265,7 @@ function enterPlayback(day, atWall) {
   if (day.live) startLiveClock(); else stopLiveClock();
   updatePlayIcon();
   clock.textContent = fmtHMS(wall);
+  syncEvents();
 }
 
 liveBtn.onclick = () => {
@@ -1065,7 +1307,10 @@ for (const ev of ["pointerup", "pointercancel", "touchend", "touchcancel", "blur
   timeline.addEventListener(ev, endDrag);
 }
 window.addEventListener("pointerup", endDrag);
-addEventListener("resize", () => { if (dragging) placeBubble(Number(timeline.value)); });
+addEventListener("resize", () => {
+  if (dragging) placeBubble(Number(timeline.value));
+  renderMarks();   // marks are placed in pixels of the track, which just moved
+});
 
 // ---------------- per-camera bootstrap ----------------
 // Adopting a fresh listing must not disturb what is playing: same day, more
@@ -1112,6 +1357,7 @@ function openDays(days) {
     timeline.max = 0; timeline.value = 0;
     clock.textContent = "--:--:--";
     setTransportEnabled(false);
+    dayEvents = []; renderMarks();
   }
 }
 
@@ -1150,6 +1396,10 @@ async function init() {
   ]);
   cameras = cams;
   mediamtxUrl = cfg.mediamtx_url;
+  eventsEnabled = cfg.events_enabled;
+  downloadEnabled = !!cfg.download_enabled;
+  dlClipBtn.hidden = dlDayBtn.hidden = !downloadEnabled;
+  marks.hidden = !eventsEnabled;
   buildTabs();
   buildWall();
   updateSoundBtn();
@@ -1166,6 +1416,7 @@ init();
 // here -- it tracks real time, not how much has been written to disk.)
 setInterval(() => {
   if (currentCam) refreshDays().catch(() => {});
+  syncEvents();
 }, 45000);
 </script>
 </body>
