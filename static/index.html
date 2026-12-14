@@ -207,6 +207,10 @@
   .icon-btn:disabled { opacity: .35; cursor: default; }
   .icon-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   .transport button.primary:hover:not(:disabled) { filter: brightness(1.12); }
+  /* live: nothing to pause, so it must not look like the main action */
+  .transport button.primary:disabled {
+    background: var(--surface-2); border-color: var(--border); color: var(--faint);
+  }
   .transport button:disabled { opacity: .3; cursor: default; }
 
   .scrub-controls { display: flex; align-items: center; gap: 8px; order: 3; }
@@ -266,11 +270,9 @@
     position: relative; height: 16px; margin-top: 8px;
     border-radius: 6px; background: var(--surface-2);
   }
-  .marks:empty::after {
-    content: "sin detecciones"; position: absolute; inset: 0;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 10px; color: var(--faint); letter-spacing: .04em;
-  }
+  /* nothing detected: no empty ribbon taking a row; the legend says it */
+  .marks:empty { display: none; }
+  .legend-none { font-size: 11px; color: var(--faint); }
   .mark {
     position: absolute; top: 3px; height: 10px; border-radius: 3px;
     cursor: pointer; opacity: .85; transition: opacity .1s, transform .1s;
@@ -366,7 +368,9 @@
     }
     .scrub-top > .scrub-controls { display: contents; }
     .scrub-top > .live-btn { order: 0; white-space: nowrap; padding: 9px 12px; }
-    #day-select { flex: 1 1 auto; min-width: 0; }
+    /* a small basis so it shrinks beside the live button and speed instead
+       of dropping to a row of its own on a 360 px phone */
+    #day-select { flex: 1 1 88px; min-width: 0; }
     .scrub-controls .icon-btn { flex: 1 1 22%; }
     .scrub-controls .dl-wrap { flex: 2 1 40%; display: flex; }
     .scrub-controls .dl-wrap[hidden] { display: none; }
@@ -1014,8 +1018,9 @@ function renderMarks() {
   const counts = {};
   for (const ev of dayEvents) counts[ev.label] = (counts[ev.label] || 0) + 1;
 
-  legend.innerHTML = '<span class="legend-title">Detecciones</span>';
-  legend.hidden = !dayEvents.length;
+  legend.innerHTML = '<span class="legend-title">Detecciones</span>'
+    + (dayEvents.length ? "" : '<span class="legend-none">ninguna este día</span>');
+  legend.hidden = false;
   for (const label of Object.keys(counts).sort((a, b) => counts[b] - counts[a])) {
     const b = document.createElement("button");
     b.className = hidden[label] ? "off" : "";
@@ -1151,6 +1156,9 @@ daySelect.addEventListener("change", () => {
 // ---------------- transport (pause, ±10s, speed) ----------------
 function setTransportEnabled(enabled) {
   playBtn.disabled = back10Btn.disabled = fwd10Btn.disabled = speedSelect.disabled = !enabled;
+  // live has no speed to choose: hidden rather than shown disabled, which
+  // only raised the question why
+  speedSelect.hidden = !enabled;
 }
 const ICON_PAUSE =
   '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="4.5" width="4" height="15" rx="1.3"/>'
@@ -1435,7 +1443,7 @@ function enterPlayback(day, atWall) {
   activeDay = day;
   atLiveEdge = false;
   liveBtn.classList.remove("active");
-  liveBtnLabel.textContent = "VOLVER A VIVO";
+  liveBtnLabel.textContent = "IR A VIVO";
   liveBtn.title = "Volver a la imagen en vivo";
   setViewState("rec", day);
   daySelect.value = day.date;
