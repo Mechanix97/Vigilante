@@ -63,6 +63,25 @@ class Midnight(unittest.TestCase):
         self.assertEqual(days["20261213"]["size"], 100)
         self.assertEqual(days["20261214"]["size"], 100)
 
+    def test_split_with_microseconds_ends(self):
+        # A real segment that hung the split: its slice before midnight
+        # rounded so the next one began ms before 00:00, at a rounded wall of
+        # 86400.0 -- a zero-length part, looping until the OOM killer came.
+        st = utc(2026, 12, 21, 2, 50, 43, 846561)
+        for f in os.listdir(os.path.join(self.tmp.name, "frente")):
+            os.remove(os.path.join(self.tmp.name, "frente", f))
+        for e, us in ((st, 846561), (st + 599.957, 803561)):
+            n = datetime.fromtimestamp(int(e), timezone.utc).strftime("%Y-%m-%d_%H-%M-%S")
+            with open(os.path.join(self.tmp.name, "frente", f"{n}-{us:06d}.mp4"), "wb") as fh:
+                fh.write(b"x")
+        with mock.patch.object(main, "_playback_list", return_value=[(st, st + 1200)]):
+            days = main._mtx_days("frente")
+        before, after = days["20261220"]["segments"], days["20261221"]["segments"]
+        self.assertEqual(len(before), 1)
+        self.assertTrue(before[0]["clip"])
+        self.assertEqual(after[0]["wall"], 0)
+        self.assertAlmostEqual(before[0]["dur"] + after[0]["dur"], 599.957, delta=0.02)
+
 
 class FakeProc:
     def __init__(self, *a, **k):

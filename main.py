@@ -375,12 +375,20 @@ def _mtx_days(cam):
         # in. Without that, a new day began wherever its first own segment
         # did -- up to ten minutes after midnight -- with that footage only
         # reachable by playing the day before past its end.
-        into = 0.0
-        while into < dur - 0.01:
-            at = st + into
-            date = datetime.fromtimestamp(at, TZ).strftime("%Y%m%d")
+        # Cut at the next local midnight's epoch: a whole number, so `at` lands
+        # on it exactly and every pass moves forward. Cutting at the rounded
+        # second of day did not: a slice starting a few ms before midnight
+        # rounded to 86400.0, made a zero-length part and looped forever,
+        # appending segments until the OOM killer stopped it (2026-12-23).
+        at, stop = st, st + dur
+        while stop - at > 0.01:
+            local = datetime.fromtimestamp(at, TZ)
+            date = local.strftime("%Y%m%d")
+            midnight = (local.replace(hour=0, minute=0, second=0, microsecond=0)
+                        + timedelta(days=1)).timestamp()
+            part = min(stop, midnight) - at
+            into = at - st
             wall = round(_sec_of_day(at), 2)
-            part = min(dur - into, 86400 - wall)
             d = days.setdefault(date, {"date": date, "size": 0, "url": None,
                                        "live": date == today, "source": "mediamtx",
                                        "breaks": [], "segments": []})
@@ -388,12 +396,12 @@ def _mtx_days(cam):
                    "dur": round(part, 2)}
             if into:
                 seg["start"] = round(into, 2)
-            if into + part < dur - 0.01:
+            if stop - (at + part) > 0.01:
                 seg["clip"] = True
             d["segments"].append(seg)
             if not into:
                 d["size"] += size
-            into += part
+            at += part
     for d in days.values():
         d["breaks"] = _chain_breaks(d["segments"])
     return days
