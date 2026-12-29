@@ -36,3 +36,7 @@ services:
       # browser refresh, not an image rebuild
       - ./static:/app/static:ro
     restart: unless-stopped
+    # On 2026-12-23 uvicorn grew to 11.5 GB and the kernel OOM killer stepped
+    # in at host level. A cap gets only this container killed and restarted
+    # instead. Normal use is tens of MB (video is streamed, not buffered).
+    mem_limit: 1g
